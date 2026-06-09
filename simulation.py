@@ -10,11 +10,14 @@ os.environ["XLA_FLAGS"] = (
 os.environ["OPENBLAS_NUM_THREADS"] = "1"
 os.environ["MKL_NUM_THREADS"] = "1"
 os.environ["OMP_NUM_THREAD"] = "1"
+os.environ["XDG_CACHE_HOME"] = "/tmp/astropy_cache"
 
 import shutil
 import sys
 import warnings
 from copy import deepcopy
+from functools import reduce
+from operator import or_
 from pathlib import Path
 
 import astropy.coordinates as coords
@@ -262,8 +265,8 @@ def simulate_single_pulsar(tuple_arg):
 
     flag_dict_list = [
         {"fe": "fake_1", "be": "AXIS", "f": "fake_1_AXIS"},
-        {"fe": "fake_1", "be": "AXIS", "f": "fake_2_AXIS"},
-        {"fe": "fake_1", "be": "AXIS", "f": "fake_3_AXIS"},
+        {"fe": "fake_2", "be": "AXIS", "f": "fake_2_AXIS"},
+        {"fe": "fake_3", "be": "AXIS", "f": "fake_3_AXIS"},
     ]
 
     f_list = ["fake_1_AXIS", "fake_2_AXIS", "fake_3_AXIS"]
@@ -552,6 +555,82 @@ def simulate_pull_from_priors_parallel(
 
     logger.debug("All combined pulsars simulated. Starting to fit.")
 
+    tspan_frac_dict = {
+        "pta_1": 1.0, "pta_2": 0.9, "pta_3": 0.7
+    }
+
+    rng = np.random.default_rng(seed=rng_seed)
+    npsr = len(fake_psrs)
+    shuffled_psr_indices = np.arange(npsr)
+    # This mutates the array
+    rng.shuffle(shuffled_psr_indices)
+
+    # Member of one PTA only
+    # All fractions are based on IPTA DR2
+    # 30%
+    pta_1_idx = int(0.3*npsr)
+    pta_1 = shuffled_psr_indices[0:pta_1_idx]
+
+    # 20%
+    # 0.3 + 0.2
+    pta_2_idx = int(0.5*npsr)
+    pta_2 = shuffled_psr_indices[pta_1_idx:pta_2_idx]
+
+    # 10%
+    # 0.3 + 0.20 + 0.10
+    pta_3_idx = int(0.60*npsr)
+    pta_3 = shuffled_psr_indices[pta_2_idx:pta_3_idx]
+
+    # Member of PTA1 and PTA2
+    # 15%
+    # 0.3 + 0.1 + 0.20 + 0.15
+    pta_1_2_idx = int(0.75*npsr)
+    pta_1_2 = shuffled_psr_indices[pta_3_idx:pta_1_2_idx]
+
+    # Member of PTA1 and PTA3
+    # 5%
+    # 0.3 + 0.10 + 0.20 + 0.15 + 0.05
+    pta_1_3_idx = int(0.80*npsr)
+    pta_1_3 = shuffled_psr_indices[pta_1_2_idx:pta_1_3_idx]
+
+    # Member of all PTAs
+    # 20%
+    pta_all = shuffled_psr_indices[pta_1_3_idx:]
+
+    membership_list = [
+        {
+            1: psr_ind in reduce(np.union1d, (pta_all, pta_1, pta_1_2, pta_1_3)),
+            2: psr_ind in reduce(np.union1d, (pta_all, pta_2, pta_1_2)),
+            3: psr_ind in reduce(np.union1d, (pta_all, pta_3, pta_1_3)),
+        }
+        for psr_ind in np.arange(npsr)
+    ]
+
+    for psr_idx, psr in enumerate(fake_psrs):
+        # If val is true, store key (pta_X)
+        # Make sub-pta tspans different for realism
+        toas = psr.toas
+        mjds = toas.get_mjds()
+        mjd_min, mjd_max = mjds.min().value, mjds.max().value
+        tspan = mjd_max - mjd_min
+        start_mjds = [
+            mjd_min + ( (1 - tspan_frac_dict[f"pta_{i + 1}"]) * tspan ) for i in range(3)
+        ]
+
+        pta_membership = [key for key, val in membership_list[psr_idx].items() if val]
+        bool_per_pta = []
+        for pta_idx in range(3):
+            if pta_idx + 1 in pta_membership:
+                bool_per_pta.append(
+                    (toas["f"] == f"fake_{pta_idx + 1}_AXIS")
+                    & (toas["mjd_float"] > start_mjds[pta_idx])
+                )
+        bool_mask = (
+            reduce(or_, bool_per_pta) if len(bool_per_pta) > 1 else bool_per_pta[0]
+        )
+        psr.toas = psr.toas[bool_mask]
+        psr.update_residuals()
+
     # with pool as p:
     pool.map(
         fit_one_pulsar,
@@ -584,15 +663,18 @@ def simulate_pull_from_priors_parallel(
                 f"{psr.name}_red_noise_log10_A": psr.sim_rn_amp,
                 f"{psr.name}_red_noise_gamma": psr.sim_rn_gamma,
             }
-        for i, fe in enumerate(frontends):
+        for psr_idx, fe in enumerate(frontends):
             name_backend = f"{psr_name}_{fe}_{backend}"
+            # If no TOAs for fe_be combo, skip WN
+            if f"{fe}_{backend}" not in psr.toas["f"]:
+                continue
             if ecorr_include:
                 noisedict = noisedict | {
-                    f"{name_backend}_log10_ecorr": psr.sim_ecorr[i],
+                    f"{name_backend}_log10_ecorr": psr.sim_ecorr[psr_idx],
                 }
             noisedict = noisedict | {
-                f"{name_backend}_efac": psr.sim_efac[i],
-                f"{name_backend}_log10_t2equad": psr.sim_equad[i],
+                f"{name_backend}_efac": psr.sim_efac[psr_idx],
+                f"{name_backend}_log10_t2equad": psr.sim_equad[psr_idx],
             }
 
         pint_ent_psr = prep_pint_psr_for_feather(psr.to_enterprise())
@@ -940,33 +1022,32 @@ def _split_pulsar_into_ptas_helper(tuple_arg):
         tim_dirs,
     ) = tuple_arg
 
-    with tim_file.open("r") as t:
-        tim_lines = t.readlines()
-
     result_psrs = []
-    for par_dir, tim_dir, start_idx in zip(par_dirs, tim_dirs, range(3), strict=False):
-        new_par_file = shutil.copy(par_file, par_dir / par_file.name)
+    for par_dir, tim_dir, pta_idx in zip(par_dirs, tim_dirs, range(3), strict=False):
 
+        new_par_file = par_dir / par_file.name
         new_tim_file = tim_dir / tim_file.name
-        with new_tim_file.open("w") as f:
-            f.writelines(tim_lines[0])
-            i = 1
-            while tim_lines[i].lower().startswith("c"):
-                f.writelines(tim_lines[i])
-                i += 1
-            f.writelines(tim_lines[i + start_idx :: 3])
 
         fake_psr = load_pulsar(
-            parfile=str(new_par_file),
-            timfile=str(new_tim_file),
+            parfile=str(par_file),
+            timfile=str(tim_file),
         )
+
         psr_name = fake_psr.model.name
 
-        logger.debug(f"Fitting tm for {psr_name}")
-        fake_psr.fit(fitter="gls", maxiter=500)
+        toas = fake_psr.toas
+        pta_mask = toas["f"] == f"fake_{pta_idx+1}_AXIS"
+        if not any(pta_mask):
+            fake_psr = None
+            logger.debug(f"No TOAs for {psr_name} in PTA {pta_idx+1}")
+        else:
+            fake_psr.toas = toas[pta_mask]
+            logger.debug(f"Fitting tm for {psr_name} and PTA {pta_idx+1}")
+            fake_psr.fit(fitter="gls", maxiter=500)
 
-        fake_psr.model.write_parfile(str(new_par_file))
-        fake_psr.toas.write_TOA_file(str(new_tim_file))
+            fake_psr.model.write_parfile(str(new_par_file))
+            fake_psr.toas.write_TOA_file(str(new_tim_file))
+
         result_psrs.append(fake_psr)
 
     return result_psrs
@@ -1083,9 +1164,16 @@ def split_simulated_pta_parallel(
     )
 
     # Unpack results into separate PTA lists
-    fake_psrs_pta_1 = [triplet[0] for triplet in list_of_psr_triplets]
-    fake_psrs_pta_2 = [triplet[1] for triplet in list_of_psr_triplets]
-    fake_psrs_pta_3 = [triplet[2] for triplet in list_of_psr_triplets]
+    # Skip if no TOAs in PTA (None value)
+    fake_psrs_pta_1 = [
+        triplet[0] for triplet in list_of_psr_triplets if triplet[0] is not None
+    ]
+    fake_psrs_pta_2 = [
+        triplet[1] for triplet in list_of_psr_triplets if triplet[1] is not None
+    ]
+    fake_psrs_pta_3 = [
+        triplet[2] for triplet in list_of_psr_triplets if triplet[2] is not None
+    ]
 
     for feather_dir, fake_psrs in zip(
         [fake_feather_dir_1, fake_feather_dir_2, fake_feather_dir_3],

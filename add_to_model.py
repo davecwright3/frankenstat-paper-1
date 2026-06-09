@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 
+import os
+
+os.environ["XDG_CACHE_HOME"] = "/tmp/astropy_cache"
+
 import numpy as np
 import pint.models as pm
 from loguru import logger as log

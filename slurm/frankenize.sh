@@ -1,17 +1,17 @@
 #!/usr/bin/env sh
 
 #SBATCH --ntasks 1
-#SBATCH --array=1-100
+#SBATCH --array=0-49
 #SBATCH --cpus-per-task 1
 #SBATCH --mem-per-cpu 2G
-#SBATCH --partition dri.q
+#SBATCH --partition hazboun.q,dri.q
 #SBATCH --account hazboun
 #SBATCH --time 00:30:00
 #SBATCH --job-name frankenize
 #SBATCH --mail-user=wrightd2@oregonstate.edu
 #SBATCH --mail-type=ALL
-#SBATCH --output ./logs/frankenize-%A-%a-stdout.log
-#SBATCH --error ./logs/frankenize-%A-%a-stderr.log
+#SBATCH --output ../logs/frankenize-%A-%a-stdout.log
+#SBATCH --error ../logs/frankenize-%A-%a-stderr.log
 
 # Detect the CPU architecture
 ARCH=$(uname -m)
@@ -32,7 +32,7 @@ module load git
 module load gnu12
 module load openmpi4
 
-DATADIR="$HOME/novus/codes/frankenstat-simulations/outputs/2025-10-18/realization-$SLURM_ARRAY_TASK_ID"
+DATADIR="$HOME/novus/codes/frankenstat-likelihood/outputs/2026-04-07-referee-response/realization-$((SLURM_ARRAY_TASK_ID + 51))"
 
 $PIXI run python ../simulation.py frankenize-split-pta \
     --data-dir "$DATADIR"

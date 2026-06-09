@@ -1,14 +1,14 @@
 #!/usr/bin/env sh
 
 #SBATCH --ntasks 126
-#SBATCH --array=1-100%2
+#SBATCH --array=0-49%2
 #SBATCH --cpus-per-task 1
 #SBATCH --mem-per-cpu 2G
-#SBATCH --partition dri.q
+#SBATCH --partition hazboun.q,dri.q
 #SBATCH --account hazboun
 #SBATCH --time 00:30:00
 ##SBATCH --ntasks 126
-##SBATCH --array=1-100%2
+##SBATCH --array=0-49%2
 ##SBATCH --nodelist=cos-gh01
 ##SBATCH --mem 0
 ##SBATCH --exclusive
@@ -19,8 +19,8 @@
 #SBATCH --job-name spna-pta-2
 #SBATCH --mail-user=wrightd2@oregonstate.edu
 #SBATCH --mail-type=ALL
-#SBATCH --output ./logs/spna-pta-2-%A-%a-stdout.log
-#SBATCH --error ./logs/spna-pta-2-%A-%a-stderr.log
+#SBATCH --output ../logs/spna-pta-2-%A-%a-stdout.log
+#SBATCH --error ../logs/spna-pta-2-%A-%a-stderr.log
 
 mkdir -p ../logs/
 
@@ -38,7 +38,7 @@ else
 fi
 
 
-DATADIR="$HOME/novus/codes/frankenstat-simulations/outputs/2025-10-18/realization-$SLURM_ARRAY_TASK_ID"
+DATADIR="$HOME/novus/codes/frankenstat-likelihood/outputs/2026-04-07-referee-response/realization-$((SLURM_ARRAY_TASK_ID + 51))"
 
 $PIXI run mpirun --mca pml ob1 -n $SLURM_NTASKS  python ../simulation.py spna-max-likelihood-parallel \
     --feather-dir "$DATADIR/fake_feathers_pta_2" \

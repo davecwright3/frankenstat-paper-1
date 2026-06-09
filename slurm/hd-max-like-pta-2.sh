@@ -2,18 +2,18 @@
 
 #SBATCH --ntasks 1
 #SBATCH --ntasks-per-node 1
-#SBATCH --array=1-100%10
-#SBATCH --nodes=1
+#SBATCH --array=0-49%10
+##SBATCH --nodes=1
 #SBATCH --cpus-per-task 1
 #SBATCH --mem-per-cpu 8G
-#SBATCH --partition dri.q
+#SBATCH --partition hazboun.q,dri.q
 #SBATCH --account hazboun
 #SBATCH --time 00:30:00
 #SBATCH --job-name hd-max-like-pta-2
 #SBATCH --mail-user=wrightd2@oregonstate.edu
 #SBATCH --mail-type=ALL
-#SBATCH --output ./logs/hd-max-like-pta-2-%A-%a-stdout.log
-#SBATCH --error ./logs/hd-max-like-pta-2-%A-%a-stderr.log
+#SBATCH --output ../logs/hd-max-like-pta-2-%A-%a-stdout.log
+#SBATCH --error ../logs/hd-max-like-pta-2-%A-%a-stderr.log
 
 mkdir -p ../logs/
 
@@ -30,7 +30,7 @@ else
     exit 1
 fi
 
-DATADIR="$HOME/novus/codes/frankenstat-simulations/outputs/2025-10-18/realization-$SLURM_ARRAY_TASK_ID"
+DATADIR="$HOME/novus/codes/frankenstat-likelihood/outputs/2026-04-07-referee-response/realization-$((SLURM_ARRAY_TASK_ID + 51))"
 
 $PIXI run python ../analysis.py run-array-max-like \
     --data-dir "$DATADIR/fake_feathers_pta_2" \

@@ -331,7 +331,12 @@ def make_spna_array(psrs, rn_comp=30):
 
 
 def make_curn_theorist_os(
-    psrs, array=True, broken_crn=False, include_red_noise=True, rn_comp=30, gw_comp=7,
+    psrs,
+    array=True,
+    broken_crn=False,
+    include_red_noise=True,
+    rn_comp=30,
+    gw_comp=7,
 ):
     """Create a CURN likelihood.
 
@@ -366,47 +371,60 @@ def make_curn_theorist_os(
 
         if not array:
             logger.info("Using GlobalLikelihood")
-            # Build pulsar components list
-            psr_components_list = []
             if include_red_noise:
-                psr_components = [
-                    psr.residuals,
-                    ds.makenoise_measurement(psr, psr.noisedict, ecorr=False),
-                    ds.makegp_timing(psr, svd=True, variable=True),
-                    ds.makegp_fourier(
-                        psr,
-                        ds.powerlaw,
-                        rn_comp,
-                        T=Tspan,
-                        name="red_noise",
-                    ),
-                    ds.makegp_fourier(
-                        psr,
-                        ds.powerlaw,
-                        gw_comp,
-                        T=Tspan,
-                        name="gw",
-                        common=["gw_log10_A", "gw_gamma"],
-                    ),
-                ]
+                curn = ds.GlobalLikelihood(
+                    [
+                        ds.PulsarLikelihood(
+                            [
+                                psr.residuals,
+                                ds.makenoise_measurement(
+                                    psr, psr.noisedict, ecorr=False,
+                                ),
+                                ds.makegp_timing(psr, svd=True, variable=True),
+                                ds.makegp_fourier(
+                                    psr,
+                                    ds.powerlaw,
+                                    rn_comp,
+                                    T=Tspan,
+                                    name="red_noise",
+                                ),
+                                ds.makegp_fourier(
+                                    psr,
+                                    ds.powerlaw,
+                                    gw_comp,
+                                    T=Tspan,
+                                    name="gw",
+                                    common=["gw_log10_A", "gw_gamma"],
+                                ),
+                            ],
+                        )
+                        for psr in psrs
+                    ],
+                )
             else:
-                psr_components = [
-                    psr.residuals,
-                    ds.makenoise_measurement(psr, psr.noisedict, ecorr=False),
-                    ds.makegp_timing(psr, svd=True, variable=True),
-                    ds.makegp_fourier(
-                        psr,
-                        ds.powerlaw,
-                        gw_comp,
-                        T=Tspan,
-                        name="gw",
-                        common=["gw_log10_A", "gw_gamma"],
-                    ),
-                ]
+                curn = ds.GlobalLikelihood(
+                    [
+                        ds.PulsarLikelihood(
+                            [
+                                psr.residuals,
+                                ds.makenoise_measurement(
+                                    psr, psr.noisedict, ecorr=False,
+                                ),
+                                ds.makegp_timing(psr, svd=True, variable=True),
+                                ds.makegp_fourier(
+                                    psr,
+                                    ds.powerlaw,
+                                    gw_comp,
+                                    T=Tspan,
+                                    name="gw",
+                                    common=["gw_log10_A", "gw_gamma"],
+                                ),
+                            ],
+                        )
+                        for psr in psrs
+                    ],
+                )
 
-            curn = ds.GlobalLikelihood(
-                [ds.PulsarLikelihood(psr_components) for psr in psrs],
-            )
         else:
             logger.info("ArrayLikelihood")
             pslmodels = (

@@ -1,5 +1,6 @@
 #!/usr/bin/env sh
 
+export XDG_CACHE_HOME=/tmp/astropy_cache
 # ==============================================================================
 # SIMULATE COMBINED PTA
 # ==============================================================================
@@ -54,25 +55,23 @@ echo "Split PTAs $split_pta_id"
 # NOISE ANALYSIS - INDIVIDUAL PTAS
 # ==============================================================================
 # Do single pulsar noise analyses for each PTA
-# `spna_max_likelihood_serial` on GPU. 
 spna_pta_1_id=$(sbatch --parsable \
     --dependency=aftercorr:"${split_pta_id}" \
     spna-pta-1.sh)
 
 sleep 1
 echo "SPNA PTA 1 $spna_pta_1_id"
-# `spna_max_likelihood_serial` on GPU. 
 spna_pta_2_id=$(sbatch --parsable \
     --dependency=aftercorr:"${split_pta_id}" \
     spna-pta-2.sh)
 sleep 1
 echo "SPNA PTA 2 $spna_pta_2_id"
-# `spna_max_likelihood_serial` on GPU. 
+
 spna_pta_3_id=$(sbatch --parsable \
     --dependency=aftercorr:"${split_pta_id}" \
     spna-pta-3.sh)
 sleep 1
-echo "SPNA PTA 3 $spna_pta_2_id"
+echo "SPNA PTA 3 $spna_pta_3_id"
 # ==============================================================================
 # REFIT & FRANKENIZE
 # ==============================================================================
@@ -114,8 +113,7 @@ echo "Refit and Frankenize $frankenize_id"
 # ==============================================================================
 # NOISE ANALYSIS - FRANKENSTAT PTAS
 # ==============================================================================
-# Do single pulsar noise analyses for franken pulsars 
-# `spna_max_likelihood_serial` on GPU. 
+# Do single pulsar noise analyses for franken pulsars
 spna_franken_id=$(sbatch --parsable \
     --dependency=aftercorr:"${frankenize_id}" \
     spna-franken.sh)
